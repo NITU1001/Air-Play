@@ -1,106 +1,766 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <title>3D Air Canvas</title>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <style>
-    body { margin: 0; overflow: hidden; font-family: sans-serif; }
-    #ui-container { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10; text-align: center; }
-    #start-btn { padding: 15px 30px; font-size: 1.2rem; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 8px; }
-    #controls { display: none; margin-top: 10px; background: rgba(255,255,255,0.8); padding: 10px; border-radius: 8px; }
-    video { display: none; } /* Hide the raw camera feed */
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Air Sketch 3D</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #ffffff;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        /* Start Screen */
+        #start-screen {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: linear-gradient(135deg, #fafafa 0%, #e0e0e0 100%);
+        }
+
+        #start-screen h1 {
+            font-size: 4rem;
+            margin-bottom: 0.5rem;
+            font-weight: 700;
+            color: #1a1a1a;
+            letter-spacing: -2px;
+        }
+
+        #start-screen p {
+            font-size: 1.2rem;
+            margin-bottom: 3rem;
+            color: #666;
+            font-weight: 400;
+        }
+
+        #start-btn {
+            padding: 18px 48px;
+            font-size: 1.1rem;
+            background: #1a1a1a;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            transition: all 0.3s ease;
+            font-weight: 600;
+            font-family: 'Inter', sans-serif;
+        }
+
+        #start-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 25px rgba(0, 0, 0, 0.2);
+        }
+
+        /* App Container */
+        #app-container {
+            display: none;
+            height: 100vh;
+            position: relative;
+            background: #ffffff;
+        }
+
+        /* Canvas Overlay for Hand Skeleton */
+        #hand-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        /* 3D Canvas Container */
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Hidden Video */
+        #video {
+            display: none;
+        }
+
+        /* Cylindrical Color Bar */
+        #color-cylinder {
+            position: absolute;
+            right: 30px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 60px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-radius: 30px;
+            padding: 15px 0;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .color-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: 2px solid transparent;
+            position: relative;
+        }
+
+        .color-icon:hover {
+            transform: scale(1.1);
+        }
+
+        .color-icon.active {
+            border-color: #1a1a1a;
+            transform: scale(1.05);
+        }
+
+        /* Action Buttons Cylinder */
+        #action-cylinder {
+            position: absolute;
+            right: 30px;
+            bottom: 30px;
+            width: 60px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-radius: 30px;
+            padding: 15px 0;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .action-icon-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-size: 18px;
+            background: #f5f5f5;
+            color: #1a1a1a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+        }
+
+        .action-icon-btn:hover {
+            transform: scale(1.1);
+            background: #1a1a1a;
+            color: white;
+        }
+
+        /* Status Card */
+        #status-card {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            padding: 16px 24px;
+            border-radius: 12px;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            z-index: 10;
+        }
+
+        #status {
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: #1a1a1a;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Instructions Card */
+        #instructions {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            max-width: 300px;
+            z-index: 10;
+        }
+
+        #instructions h3 {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #1a1a1a;
+            margin-bottom: 12px;
+        }
+
+        #instructions ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        #instructions li {
+            margin: 8px 0;
+            color: #666;
+            font-size: 0.85rem;
+            padding-left: 20px;
+            position: relative;
+            line-height: 1.4;
+        }
+
+        #instructions li:before {
+            content: "•";
+            position: absolute;
+            left: 0;
+            color: #1a1a1a;
+            font-weight: bold;
+        }
+
+        /* Fingertip Glow Effect */
+        .fingertip-glow {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 15;
+            transition: all 0.05s ease;
+            opacity: 0;
+        }
+
+        .drawing-mode {
+            opacity: 1 !important;
+            animation: glow 1.5s ease-in-out infinite;
+        }
+
+        @keyframes glow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.3); }
+        }
+
+        /* Mode Indicator */
+        #mode-indicator {
+            position: absolute;
+            top: 90px;
+            left: 30px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(20px);
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: #666;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            z-index: 10;
+        }
+
+        .mode-draw {
+            color: #1a1a1a;
+        }
+
+        .mode-move {
+            color: #1a1a1a;
+        }
+    </style>
 </head>
 <body>
-
-  <div id="ui-container">
-    <button id="start-btn">Start Air Drawing</button>
-    <div id="controls">
-      <input type="color" id="color-picker" value="#00ffcc">
-      <button id="save-btn">Download Image</button>
-      <p style="font-size: 12px;">Pinch fingers to draw!</p>
+    <div id="start-screen">
+        <h1>Air Sketch 3D</h1>
+        <p>Draw in the air with your hands</p>
+        <button id="start-btn">Start</button>
     </div>
-  </div>
 
-  <video id="input_video"></video>
-
-  <script>
-    const videoElement = document.getElementById('input_video');
-    const startBtn = document.getElementById('start-btn');
-    const controls = document.getElementById('controls');
-    const colorPicker = document.getElementById('color-picker');
-
-    // --- THREE.JS SETUP ---
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    document.body.appendChild(renderer.domElement);
-    camera.position.z = 5;
-
-    let currentPath = [];
-    let isDrawing = false;
-
-    // --- MEDIAPIPE HANDS SETUP ---
-    const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
-    hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
-
-    hands.onResults((results) => {
-      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-        const landmarks = results.multiHandLandmarks[0];
+    <div id="app-container">
+        <canvas id="hand-canvas"></canvas>
+        <div id="canvas-container"></div>
+        <video id="video" autoplay playsinline></video>
         
-        // Map 2D screen coordinates to 3D space
-        const x = (landmarks[8].x - 0.5) * -10; // Index finger tip
-        const y = (landmarks[8].y - 0.5) * -10;
-        
-        // Check for "Pinch" (Index tip near Thumb tip)
-        const dist = Math.hypot(landmarks[8].x - landmarks[4].x, landmarks[8].y - landmarks[4].y);
-        
-        if (dist < 0.05) {
-          if (!isDrawing) {
-            isDrawing = true;
-            currentPath = [];
-          }
-          drawShape(x, y);
-        } else {
-          isDrawing = false;
+        <div id="status-card">
+            <div id="status">
+                <span class="status-dot"></span>
+                <span>Initializing...</span>
+            </div>
+        </div>
+
+        <div id="mode-indicator">
+            <span id="mode-text">Ready</span>
+        </div>
+
+        <div id="instructions">
+            <h3>Controls</h3>
+            <ul>
+                <li>Point index finger to draw</li>
+                <li>Click ✓ to create 3D shape</li>
+                <li>Open hand to move shapes</li>
+                <li>Select colors from palette</li>
+            </ul>
+        </div>
+
+        <!-- Color Cylinder -->
+        <div id="color-cylinder">
+            <div class="color-icon active" data-color="#1a1a1a" style="background: #1a1a1a;"></div>
+            <div class="color-icon" data-color="#3b82f6" style="background: #3b82f6;"></div>
+            <div class="color-icon" data-color="#10b981" style="background: #10b981;"></div>
+            <div class="color-icon" data-color="#f59e0b" style="background: #f59e0b;"></div>
+            <div class="color-icon" data-color="#ef4444" style="background: #ef4444;"></div>
+        </div>
+
+        <!-- Action Cylinder -->
+        <div id="action-cylinder">
+            <button class="action-icon-btn" id="complete-icon" title="Complete Shape">✓</button>
+            <button class="action-icon-btn" id="clear-icon" title="Clear All">×</button>
+            <button class="action-icon-btn" id="save-icon" title="Save Image">↓</button>
+        </div>
+
+        <div class="fingertip-glow" id="fingertip-cursor"></div>
+    </div>
+
+    <script>
+        const startScreen = document.getElementById('start-screen');
+        const appContainer = document.getElementById('app-container');
+        const startBtn = document.getElementById('start-btn');
+        const videoElement = document.getElementById('video');
+        const handCanvas = document.getElementById('hand-canvas');
+        const handCtx = handCanvas.getContext('2d');
+        const canvasContainer = document.getElementById('canvas-container');
+        const statusElement = document.getElementById('status');
+        const fingertipCursor = document.getElementById('fingertip-cursor');
+        const modeText = document.getElementById('mode-text');
+        const completeBtn = document.getElementById('complete-icon');
+        const clearBtn = document.getElementById('clear-icon');
+        const saveBtn = document.getElementById('save-icon');
+
+        let scene, camera, renderer;
+        let hands, cameraInstance;
+        let currentColor = 0x1a1a1a;
+        let currentColorHex = '#1a1a1a';
+        let drawingPoints = [];
+        let allShapes = [];
+        let selectedShape = null;
+        let isDrawingMode = false;
+        let isMoveMode = false;
+
+        // Resize canvas
+        function resizeCanvas() {
+            handCanvas.width = window.innerWidth;
+            handCanvas.height = window.innerHeight;
         }
-      }
-    });
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
 
-    function drawShape(x, y) {
-      const geometry = new THREE.SphereGeometry(0.1, 8, 8);
-      const material = new THREE.MeshBasicMaterial({ color: colorPicker.value });
-      const sphere = new THREE.Mesh(geometry, material);
-      sphere.position.set(x, y, 0);
-      scene.add(sphere);
-    }
+        startBtn.addEventListener('click', async () => {
+            startScreen.style.display = 'none';
+            appContainer.style.display = 'block';
+            await initializeApp();
+        });
 
-    // --- INTERACTION ---
-    startBtn.onclick = () => {
-      startBtn.style.display = 'none';
-      controls.style.display = 'block';
-      const cameraPipe = new Camera(videoElement, {
-        onFrame: async () => { await hands.send({image: videoElement}); },
-        width: 1280, height: 720
-      });
-      cameraPipe.start();
-    };
+        async function initializeApp() {
+            setupThreeJS();
+            await setupCamera();
+            await setupHandTracking();
+        }
 
-    document.getElementById('save-btn').onclick = () => {
-      const link = document.createElement('a');
-      link.download = 'my-3d-art.png';
-      link.href = renderer.domElement.toDataURL();
-      link.click();
-    };
+        function setupThreeJS() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xffffff);
 
-    function animate() {
-      requestAnimationFrame(animate);
-      renderer.render(scene, camera);
-    }
-    animate();
-  </script>
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 8;
+
+            renderer = new THREE.WebGLRenderer({ 
+                antialias: true, 
+                preserveDrawingBuffer: true,
+                alpha: true 
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            canvasContainer.appendChild(renderer.domElement);
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.6);
+            directionalLight.position.set(5, 10, 5);
+            directionalLight.castShadow = true;
+            scene.add(directionalLight);
+
+            animate();
+        }
+
+        async function setupCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        facingMode: 'user',
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    } 
+                });
+                videoElement.srcObject = stream;
+                await videoElement.play();
+            } catch (error) {
+                console.error('Camera error:', error);
+                statusElement.innerHTML = '<span class="status-dot" style="background: #ef4444;"></span><span>Camera access denied</span>';
+            }
+        }
+
+        async function setupHandTracking() {
+            hands = new Hands({
+                locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+            });
+
+            hands.setOptions({
+                maxNumHands: 1,
+                modelComplexity: 1,
+                minDetectionConfidence: 0.7,
+                minTrackingConfidence: 0.7
+            });
+
+            hands.onResults(onHandResults);
+
+            cameraInstance = new Camera(videoElement, {
+                onFrame: async () => {
+                    await hands.send({ image: videoElement });
+                },
+                width: 1280,
+                height: 720
+            });
+
+            cameraInstance.start();
+            statusElement.innerHTML = '<span class="status-dot"></span><span>Ready</span>';
+        }
+
+        function onHandResults(results) {
+            // Always clear the canvas first
+            handCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                
+                // Draw hand skeleton first
+                drawHandSkeleton(landmarks);
+                
+                // Get finger landmarks
+                const indexTip = landmarks[8];
+                const indexPIP = landmarks[6];
+                const middleTip = landmarks[12];
+                const thumbTip = landmarks[4];
+                
+                // Convert to screen coordinates (flip X for mirror correction)
+                const x = (1 - indexTip.x) * handCanvas.width;
+                const y = indexTip.y * handCanvas.height;
+                
+                // Calculate gestures
+                const indexExtended = indexTip.y < indexPIP.y - 0.04;
+                const middleClosed = middleTip.y > indexPIP.y + 0.02;
+                
+                // Open hand detection (all fingers extended)
+                const allFingersExtended = 
+                    landmarks[8].y < landmarks[6].y &&
+                    landmarks[12].y < landmarks[10].y &&
+                    landmarks[16].y < landmarks[14].y &&
+                    landmarks[20].y < landmarks[18].y;
+                
+                // Update fingertip cursor
+                fingertipCursor.style.left = `${x - 10}px`;
+                fingertipCursor.style.top = `${y - 10}px`;
+                fingertipCursor.style.opacity = '1';
+                
+                // Drawing mode: Index finger pointing
+                if (indexExtended && middleClosed && !allFingersExtended) {
+                    isDrawingMode = true;
+                    isMoveMode = false;
+                    modeText.textContent = 'Drawing';
+                    modeText.className = 'mode-draw';
+                    
+                    fingertipCursor.classList.add('drawing-mode');
+                    fingertipCursor.style.background = `radial-gradient(circle, ${currentColorHex} 0%, transparent 70%)`;
+                    fingertipCursor.style.boxShadow = `0 0 20px ${currentColorHex}`;
+                    
+                    // Add point to drawing
+                    drawingPoints.push({ x, y });
+                    
+                    // Draw trail immediately
+                    drawTrail();
+                }
+                // Move mode: Open hand
+                else if (allFingersExtended) {
+                    if (isDrawingMode) {
+                        isDrawingMode = false;
+                    }
+                    
+                    isMoveMode = true;
+                    modeText.textContent = 'Moving';
+                    modeText.className = 'mode-move';
+                    
+                    fingertipCursor.classList.remove('drawing-mode');
+                    fingertipCursor.style.background = 'radial-gradient(circle, #666 0%, transparent 70%)';
+                    fingertipCursor.style.boxShadow = '0 0 15px #666';
+                    
+                    // Move the last shape
+                    if (allShapes.length > 0) {
+                        if (!selectedShape) {
+                            selectedShape = allShapes[allShapes.length - 1];
+                        }
+                        
+                        const x3d = (x / handCanvas.width - 0.5) * 15;
+                        const y3d = -(y / handCanvas.height - 0.5) * 10;
+                        
+                        selectedShape.position.x = x3d;
+                        selectedShape.position.y = y3d;
+                    }
+                }
+                // Idle
+                else {
+                    if (isDrawingMode) {
+                        isDrawingMode = false;
+                    }
+                    
+                    isMoveMode = false;
+                    selectedShape = null;
+                    modeText.textContent = 'Ready';
+                    modeText.className = '';
+                    
+                    fingertipCursor.classList.remove('drawing-mode');
+                    fingertipCursor.style.background = 'radial-gradient(circle, #ccc 0%, transparent 70%)';
+                    fingertipCursor.style.boxShadow = 'none';
+                }
+            } else {
+                // No hand detected
+                fingertipCursor.style.opacity = '0';
+                isDrawingMode = false;
+                isMoveMode = false;
+                selectedShape = null;
+            }
+        }
+
+        function drawHandSkeleton(landmarks) {
+            const connections = [
+                [0, 1], [1, 2], [2, 3], [3, 4],
+                [0, 5], [5, 6], [6, 7], [7, 8],
+                [0, 9], [9, 10], [10, 11], [11, 12],
+                [0, 13], [13, 14], [14, 15], [15, 16],
+                [0, 17], [17, 18], [18, 19], [19, 20],
+                [5, 9], [9, 13], [13, 17]
+            ];
+
+            // Draw connections
+            handCtx.strokeStyle = 'rgba(26, 26, 26, 0.15)';
+            handCtx.lineWidth = 2;
+            handCtx.lineCap = 'round';
+
+            connections.forEach(([start, end]) => {
+                const startPoint = landmarks[start];
+                const endPoint = landmarks[end];
+                
+                const x1 = (1 - startPoint.x) * handCanvas.width;
+                const y1 = startPoint.y * handCanvas.height;
+                const x2 = (1 - endPoint.x) * handCanvas.width;
+                const y2 = endPoint.y * handCanvas.height;
+                
+                handCtx.beginPath();
+                handCtx.moveTo(x1, y1);
+                handCtx.lineTo(x2, y2);
+                handCtx.stroke();
+            });
+
+            // Draw joints
+            landmarks.forEach((landmark, index) => {
+                const x = (1 - landmark.x) * handCanvas.width;
+                const y = landmark.y * handCanvas.height;
+                
+                if (index === 8) {
+                    // Index finger tip - highlighted
+                    handCtx.fillStyle = currentColorHex;
+                    handCtx.beginPath();
+                    handCtx.arc(x, y, 6, 0, 2 * Math.PI);
+                    handCtx.fill();
+                    
+                    handCtx.shadowBlur = 10;
+                    handCtx.shadowColor = currentColorHex;
+                    handCtx.beginPath();
+                    handCtx.arc(x, y, 6, 0, 2 * Math.PI);
+                    handCtx.fill();
+                    handCtx.shadowBlur = 0;
+                } else {
+                    handCtx.fillStyle = 'rgba(26, 26, 26, 0.3)';
+                    handCtx.beginPath();
+                    handCtx.arc(x, y, 3, 0, 2 * Math.PI);
+                    handCtx.fill();
+                }
+            });
+        }
+
+        function drawTrail() {
+            if (drawingPoints.length < 2) return;
+            
+            handCtx.strokeStyle = currentColorHex;
+            handCtx.lineWidth = 4;
+            handCtx.lineCap = 'round';
+            handCtx.lineJoin = 'round';
+            
+            handCtx.shadowBlur = 15;
+            handCtx.shadowColor = currentColorHex;
+            
+            handCtx.beginPath();
+            handCtx.moveTo(drawingPoints[0].x, drawingPoints[0].y);
+            
+            for (let i = 1; i < drawingPoints.length; i++) {
+                handCtx.lineTo(drawingPoints[i].x, drawingPoints[i].y);
+            }
+            
+            handCtx.stroke();
+            handCtx.shadowBlur = 0;
+        }
+
+        function completeShape() {
+            if (drawingPoints.length < 10) {
+                alert('Draw more to create a shape');
+                return;
+            }
+
+            const points3D = drawingPoints.map(p => {
+                return new THREE.Vector3(
+                    (p.x / handCanvas.width - 0.5) * 15,
+                    -(p.y / handCanvas.height - 0.5) * 10,
+                    0
+                );
+            });
+
+            const shape = new THREE.Shape();
+            shape.moveTo(points3D[0].x, points3D[0].y);
+            
+            for (let i = 1; i < points3D.length; i++) {
+                shape.lineTo(points3D[i].x, points3D[i].y);
+            }
+            shape.lineTo(points3D[0].x, points3D[0].y);
+
+            const extrudeSettings = {
+                depth: 1,
+                bevelEnabled: true,
+                bevelThickness: 0.1,
+                bevelSize: 0.1,
+                bevelSegments: 2
+            };
+
+            const geometry = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+            const material = new THREE.MeshPhongMaterial({ 
+                color: currentColor,
+                shininess: 80,
+                specular: 0x333333
+            });
+            
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            
+            scene.add(mesh);
+            allShapes.push(mesh);
+
+            // Clear drawing
+            drawingPoints = [];
+            handCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            allShapes.forEach((shape) => {
+                if (shape !== selectedShape) {
+                    shape.rotation.y += 0.003;
+                }
+            });
+            
+            renderer.render(scene, camera);
+        }
+
+        // Color selection
+        document.querySelectorAll('.color-icon').forEach(icon => {
+            icon.addEventListener('click', () => {
+                document.querySelectorAll('.color-icon').forEach(i => i.classList.remove('active'));
+                icon.classList.add('active');
+                currentColorHex = icon.dataset.color;
+                currentColor = parseInt(currentColorHex.replace('#', '0x'));
+            });
+        });
+
+        completeBtn.addEventListener('click', completeShape);
+
+        clearBtn.addEventListener('click', () => {
+            allShapes.forEach(shape => scene.remove(shape));
+            allShapes = [];
+            selectedShape = null;
+            drawingPoints = [];
+            handCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+        });
+
+        saveBtn.addEventListener('click', () => {
+            renderer.render(scene, camera);
+            const dataURL = renderer.domElement.toDataURL('image/png');
+            const link = document.createElement('a');
+            link.download = `air-sketch-${Date.now()}.png`;
+            link.href = dataURL;
+            link.click();
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            resizeCanvas();
+        });
+    </script>
 </body>
 </html>
