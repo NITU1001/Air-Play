@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>3D Air Canvas</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: sans-serif; }
+    #ui-container { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10; text-align: center; }
+    #start-btn { padding: 15px 30px; font-size: 1.2rem; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 8px; }
+    #controls { display: none; margin-top: 10px; background: rgba(255,255,255,0.8); padding: 10px; border-radius: 8px; }
+    video { display: none; } /* Hide the raw camera feed */
+  </style>
+</head>
+<body>
+
+  <div id="ui-container">
+    <button id="start-btn">Start Air Drawing</button>
+    <div id="controls">
+      <input type="color" id="color-picker" value="#00ffcc">
+      <button id="save-btn">Download Image</button>
+      <p style="font-size: 12px;">Pinch fingers to draw!</p>
+    </div>
+  </div>
+
+  <video id="input_video"></video>
+
+  <script>
+    const videoElement = document.getElementById('input_video');
+    const startBtn = document.getElementById('start-btn');
+    const controls = document.getElementById('controls');
+    const colorPicker = document.getElementById('color-picker');
+
+    // --- THREE.JS SETUP ---
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+    camera.position.z = 5;
+
+    let currentPath = [];
+    let isDrawing = false;
+
+    // --- MEDIAPIPE HANDS SETUP ---
+    const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+    hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+
+    hands.onResults((results) => {
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const landmarks = results.multiHandLandmarks[0];
+        
+        // Map 2D screen coordinates to 3D space
+        const x = (landmarks[8].x - 0.5) * -10; // Index finger tip
+        const y = (landmarks[8].y - 0.5) * -10;
+        
+        // Check for "Pinch" (Index tip near Thumb tip)
+        const dist = Math.hypot(landmarks[8].x - landmarks[4].x, landmarks[8].y - landmarks[4].y);
+        
+        if (dist < 0.05) {
+          if (!isDrawing) {
+            isDrawing = true;
+            currentPath = [];
+          }
+          drawShape(x, y);
+        } else {
+          isDrawing = false;
+        }
+      }
+    });
+
+    function drawShape(x, y) {
+      const geometry = new THREE.SphereGeometry(0.1, 8, 8);
+      const material = new THREE.MeshBasicMaterial({ color: colorPicker.value });
+      const sphere = new THREE.Mesh(geometry, material);
+      sphere.position.set(x, y, 0);
+      scene.add(sphere);
+    }
+
+    // --- INTERACTION ---
+    startBtn.onclick = () => {
+      startBtn.style.display = 'none';
+      controls.style.display = 'block';
+      const cameraPipe = new Camera(videoElement, {
+        onFrame: async () => { await hands.send({image: videoElement}); },
+        width: 1280, height: 720
+      });
+      cameraPipe.start();
+    };
+
+    document.getElementById('save-btn').onclick = () => {
+      const link = document.createElement('a');
+      link.download = 'my-3d-art.png';
+      link.href = renderer.domElement.toDataURL();
+      link.click();
+    };
+
+    function animate() {
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
